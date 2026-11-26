@@ -1,0 +1,20 @@
+# Configuration locale et tests
+tests/config-local/
+
+# Archives de déploiement
+deploy/*.zip
+
+# Documentation propre à l'installation d'origine
+MODE-EMPLOI.md
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Syncthing
+.stversions/
+.stfolder*
+.stignore*
+
+# Journaux
+*.log
