@@ -16,7 +16,7 @@ $compteurs = [
 
 $st = db()->query(
     "SELECT COUNT(*) AS nb, COALESCE(SUM(duration_s),0) AS total
-     FROM trips WHERE started_at >= NOW() - INTERVAL 7 DAY"
+     FROM trips WHERE deleted_at IS NULL AND started_at >= NOW() - INTERVAL 7 DAY"
 );
 $semaine = $st->fetch();
 
@@ -26,6 +26,7 @@ $st = db()->query(
      JOIN routes r ON r.id = t.route_id
      JOIN users u ON u.id = t.user_id
      JOIN depots d ON d.id = r.depot_id
+     WHERE t.deleted_at IS NULL
      ORDER BY t.started_at DESC
      LIMIT 10"
 );
@@ -68,7 +69,6 @@ require __DIR__ . '/_header.php';
           <th>Conducteur</th>
           <th>Trajet</th>
           <th class="num">Durée</th>
-          <th>Mail</th>
         </tr>
       </thead>
       <tbody>
@@ -78,7 +78,6 @@ require __DIR__ . '/_header.php';
           <td><?= h($t['conducteur']) ?></td>
           <td><?= h($t['trajet']) ?><br><span class="muted"><?= h($t['depot']) ?></span></td>
           <td class="num"><?= h(format_duree((int)$t['duration_s'], false)) ?></td>
-          <td><?= badge_mail($t['mail_status']) ?></td>
         </tr>
         <?php endforeach; ?>
       </tbody>
@@ -86,5 +85,5 @@ require __DIR__ . '/_header.php';
   </div>
 <?php endif; ?>
 
-<p class="footnote">Les comptes rendus sont envoyés aux destinataires actifs du dépôt concerné.</p>
+<p class="footnote">Aucun mail n'est envoyé par trajet. Le récapitulatif par dépôt sera envoyé périodiquement aux destinataires.</p>
 <?php require __DIR__ . '/_footer.php'; ?>

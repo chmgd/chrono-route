@@ -4,7 +4,7 @@ require_once __DIR__ . '/includes/db.php';
 start_session();
 if (current_user() !== null) {
     $u = current_user();
-    header('Location: ' . ($u['role'] === 'admin' ? 'admin/index.php' : 'index.php'));
+    header('Location: ' . accueil_role($u['role']));
     exit;
 }
 
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($user && password_verify($code, $user['code_hash'])) {
             connecter_utilisateur($user);
             nettoyer_tentatives($ip, $identifiant);
-            header('Location: ' . ($user['role'] === 'admin' ? 'admin/index.php' : 'index.php'));
+            header('Location: ' . accueil_role($user['role']));
             exit;
         }
         enregistrer_tentative($identifiant, $ip, false);

@@ -37,7 +37,7 @@ if ($filtres['depot_id'] > 0) {
     $st = db()->prepare(
         "SELECT u.* FROM users u
          JOIN user_depots ud ON ud.user_id = u.id
-         WHERE ud.depot_id = :d
+         WHERE ud.depot_id = :d AND u.role IN ('admin','conducteur')
          ORDER BY u.prenom"
     );
     $st->execute([':d' => $filtres['depot_id']]);
@@ -45,7 +45,8 @@ if ($filtres['depot_id'] > 0) {
 } else {
     $conducteurs = db()->query(
         "SELECT u.* FROM users u
-         WHERE EXISTS (SELECT 1 FROM user_depots ud WHERE ud.user_id = u.id)
+         WHERE u.role IN ('admin','conducteur')
+           AND EXISTS (SELECT 1 FROM user_depots ud WHERE ud.user_id = u.id)
          ORDER BY u.prenom"
     )->fetchAll();
 }

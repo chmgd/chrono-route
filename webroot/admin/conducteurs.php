@@ -128,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $conducteurs = db()->query(
     "SELECT u.*,
-        (SELECT COUNT(*) FROM trips t WHERE t.user_id = u.id) AS nb_trajets,
+        (SELECT COUNT(*) FROM trips t WHERE t.user_id = u.id AND t.deleted_at IS NULL) AS nb_trajets,
         (SELECT GROUP_CONCAT(d.nom ORDER BY d.nom SEPARATOR ', ')
          FROM user_depots ud JOIN depots d ON d.id = ud.depot_id
          WHERE ud.user_id = u.id) AS depots_noms

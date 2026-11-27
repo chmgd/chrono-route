@@ -217,29 +217,18 @@ trajet = {
 }
 st, data = post_json("/api/trajet.php", trajet, {"X-CSRF-Token": tok})
 check("API trajet : enregistrement", st == 200 and data.get("ok") is True)
-check("API trajet : mail envoyé", data.get("mail_status") == "envoye")
-
-# 11. Journal des mails
-check("journal des mails écrit", os.path.exists(JOURNAL))
-with open(JOURNAL, "r", encoding="utf-8") as f:
-    journal = f.read()
-check("mail au bon destinataire", "responsable@example.org" in journal)
-check("mail avec conducteur, trajet et durée", "Jean" in journal and "Terminus Ligne 3 vers dépôt" in journal
-      and "30 min" in journal)
-check("mail avec le commentaire", "Trafic dense" in journal)
+check("API trajet : aucun mail par trajet", data.get("mail_status") in ("", None))
+check("aucun journal de mail par trajet", not os.path.exists(JOURNAL) or os.path.getsize(JOURNAL) == 0)
 
 # 12. Idempotence
 st, data2 = post_json("/api/trajet.php", trajet, {"X-CSRF-Token": tok})
 check("API trajet : renvoi idempotent", st == 200 and data2.get("ok") is True and data2.get("id") == data.get("id"))
-with open(JOURNAL, "r", encoding="utf-8") as f:
-    journal = f.read()
-check("pas de second mail après renvoi", journal.count("Compte rendu de trajet") == 1)
 
 # 13. Mes trajets
 st, _, html = get("/mes-trajets.php")
 check("mes trajets : le trajet apparaît une seule fois",
       st == 200 and html.count("Terminus Ligne 3 vers dépôt") == 1)
-check("mes trajets : durée et statut", "30 min" in html and "Envoyé" in html)
+check("mes trajets : durée", "30 min" in html)
 
 # 14. Cloisonnement entre dépôts
 trajet_autre = dict(trajet)
@@ -273,7 +262,7 @@ st, _, html = post("/login.php", {"csrf_token": tok, "identifiant": "99999", "co
 check("reconnexion admin", st == 200 and "Tableau de bord" in html)
 
 st, _, html = get("/admin/index.php")
-check("tableau de bord : trajet récent", "Jean" in html and "30 min" in html and "Envoyé" in html)
+check("tableau de bord : trajet récent", "Jean" in html and "30 min" in html)
 
 st, _, html = get("/admin/statistiques.php")
 check("statistiques : global", st == 200 and "Trajets" in html and "30 min" in html)
@@ -312,5 +301,137 @@ st, _, html = get("/index.php")
 check("admin peut ouvrir l'écran conducteur", st == 200 and "Bonjour Christophe" in html
       and "Terminus Ligne 3 vers dépôt" in html and "Terminus Amboise vers dépôt" in html
       and "Administration" in html)
+
+# 22. Trajet inter-dépôts
+st, _, html = get("/admin/trajets.php?depot=1")
+tok = csrf_of(html)
+st, _, html = post("/admin/trajets.php", {
+    "csrf_token": tok, "action": "ajouter", "depot_id": "1",
+    "point_depart_id": "1", "point_arrivee_id": "2",
+    "libelle": "Dépôt Tours vers Dépôt Blois",
+})
+check("trajet inter-dépôts créé", st == 200 and "Dépôt Tours vers Dépôt Blois" in html)
+
+# 23. Modification et suppression d'un trajet effectué
+st, _, html = get("/admin/trajets-effectues.php")
+check("trajets effectués : liste", st == 200 and "Terminus Ligne 3 vers dépôt" in html
+      and "Jean" in html and "30 min" in html)
+st, _, html = get("/admin/trajets-effectues.php?edit=1")
+check("trajets effectués : formulaire de modification",
+      st == 200 and "Modifier le trajet" in html and 'name="started_at"' in html)
+tok = csrf_of(html)
+maintenant = datetime.datetime.now(datetime.timezone.utc)
+debut2 = (maintenant - datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S")
+fin2 = (maintenant - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+st, _, html = post("/admin/trajets-effectues.php", {
+    "csrf_token": tok, "action": "modifier", "id": "1",
+    "user_id": "2", "route_id": "1",
+    "started_at": debut2, "ended_at": fin2,
+    "commentaire": "Corrigé",
+})
+check("trajet modifié, durée recalculée", st == 200 and "Trajet modifié" in html and "1 h 00 min" in html)
+st, _, html = get("/admin/statistiques.php")
+check("statistiques après modification", st == 200 and "1 h 00 min" in html)
+st, _, html = get("/admin/trajets-effectues.php")
+tok = csrf_of(html)
+st, _, html = post("/admin/trajets-effectues.php", {
+    "csrf_token": tok, "action": "supprimer", "id": "1",
+})
+check("trajet supprimé", st == 200 and "Trajet supprimé" in html
+      and "Aucun trajet effectué avec ces filtres" in html)
+st, _, html = get("/admin/statistiques.php")
+check("statistiques après suppression", st == 200 and "Aucun trajet sur cette période" in html)
+
+# 24. Page technique
+st, _, html = get("/admin/technique.php")
+check("page technique accessible", st == 200 and "Technique" in html and "PHP" in html and "Base" in html)
+
+# 25. Responsable de dépôt
+st, _, html = get("/admin/responsables.php")
+check("page responsables accessible", st == 200 and "Ajouter un responsable" in html)
+tok = csrf_of(html)
+st, _, html = post("/admin/responsables.php", [
+    ("csrf_token", tok), ("action", "ajouter"), ("prenom", "Responsable"),
+    ("identifiant", "55555"), ("code", "111111"),
+    ("depot_ids[]", "1"), ("depot_ids[]", "2"),
+])
+check("responsable créé sur deux dépôts", st == 200 and "Responsable" in html and "55555" in html)
+
+st, _, html = get("/deconnexion.php")
+st, _, html = get("/login.php")
+tok = csrf_of(html)
+st, url, html = post("/login.php", {"csrf_token": tok, "identifiant": "55555", "code": "111111"})
+check("connexion responsable", st == 200 and "responsable" in html and "Tableau de bord" in html)
+check("responsable voit ses deux dépôts", "Tours" in html and "Blois" in html)
+st, _, html = get("/responsable/trajets.php")
+check("responsable trajets en lecture seule", st == 200 and "lecture seule" in html
+      and "Modifier" not in html and "Supprimer" not in html)
+st, _, html = get("/responsable/depot.php")
+check("responsable infos du dépôt", st == 200 and "Points" in html and "Trajets" in html
+      and "Conducteurs" in html and "Destinataires" in html)
+st, url, html = get("/admin/index.php")
+check("responsable hors administration", st == 200 and url.endswith("/responsable/index.php"))
+st, url, html = get("/index.php")
+check("responsable hors écran conducteur", st == 200 and url.endswith("/responsable/index.php"))
+
+# 26. Le conducteur corrige et supprime son propre trajet
+st, _, html = get("/deconnexion.php")
+st, _, html = get("/login.php")
+tok = csrf_of(html)
+st, _, html = post("/login.php", {"csrf_token": tok, "identifiant": "12345", "code": "654321"})
+check("reconnexion conducteur", st == 200 and "Bonjour Jean" in html)
+tok = csrf_js(html)
+
+debut3 = (maintenant - datetime.timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+fin3 = (maintenant - datetime.timedelta(hours=3, minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+st, data5 = post_json("/api/trajet.php", {
+    "client_uuid": "323e4567-e89b-42d3-a456-426614174000", "route_id": 1,
+    "started_at": debut3, "ended_at": fin3,
+    "start_lat": None, "start_lng": None, "end_lat": None, "end_lng": None,
+    "commentaire": "Deuxième trajet",
+}, {"X-CSRF-Token": tok})
+check("second trajet conducteur enregistré", st == 200 and data5.get("ok") is True)
+id3 = data5.get("id")
+
+st, _, html = get(f"/mes-trajets.php?edit={id3}")
+check("conducteur peut ouvrir la modification", st == 200 and "Modifier le trajet" in html)
+tok = csrf_of(html)
+debut4 = (maintenant - datetime.timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M:%S")
+fin4 = (maintenant - datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S")
+st, _, html = post("/mes-trajets.php", {
+    "csrf_token": tok, "action": "modifier", "id": str(id3),
+    "route_id": "1", "started_at": debut4, "ended_at": fin4,
+    "commentaire": "Corrigé conducteur",
+})
+check("conducteur modifie son trajet", st == 200 and "Trajet modifié" in html and "1 h 00 min" in html)
+
+st, _, html = get("/mes-trajets.php")
+tok = csrf_of(html)
+st, _, html = post("/mes-trajets.php", {
+    "csrf_token": tok, "action": "supprimer", "id": str(id3),
+})
+check("conducteur supprime son trajet", st == 200 and "Trajet supprimé" in html
+      and "Aucun trajet enregistré pour l'instant" in html)
+
+# 27. Récapitulatif par dépôt
+st, _, html = get("/deconnexion.php")
+st, _, html = get("/login.php")
+tok = csrf_of(html)
+st, _, html = post("/login.php", {"csrf_token": tok, "identifiant": "99999", "code": "123457"})
+check("reconnexion admin pour récapitulatif", st == 200 and "Tableau de bord" in html)
+st, _, html = get("/admin/recap.php")
+check("page récapitulatif", st == 200 and "Récapitulatif" in html and "Envoyer maintenant" in html)
+tok = csrf_of(html)
+aujourd_hui = datetime.date.today().isoformat()
+st, _, html = post("/admin/recap.php", {
+    "csrf_token": tok, "action": "envoyer", "depot": "1",
+    "date_from": aujourd_hui, "date_to": aujourd_hui, "joindre_csv": "1",
+})
+check("récapitulatif envoyé", st == 200 and "journal (mode test)" in html)
+with open(JOURNAL, "r", encoding="utf-8") as f:
+    journal = f.read()
+check("récapitulatif avec CSV dans le journal", "Récapitulatif" in journal and "CSV joint" in journal)
+st, _, csv = get(f"/admin/recap.php?depot=1&date_from={aujourd_hui}&date_to={aujourd_hui}&csv=1")
+check("export CSV du récapitulatif", st == 200 and "Date;Départ" in csv and "Conducteur" in csv)
 
 print(f"\n{ok_count} vérifications réussies.")

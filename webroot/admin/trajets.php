@@ -13,18 +13,32 @@ if ($depot_id <= 0 && !empty($depots)) {
     $depot_id = (int)$depots[0]['id'];
 }
 
-$points = [];
-if ($depot_id > 0) {
-    $st = db()->prepare('SELECT * FROM points WHERE depot_id = :d ORDER BY type, nom');
-    $st->execute([':d' => $depot_id]);
-    $points = $st->fetchAll();
-}
+// Tous les points, tous dépôts confondus, pour permettre les trajets inter-dépôts.
+$points = db()->query(
+    'SELECT p.*, d.nom AS depot_nom
+     FROM points p
+     JOIN depots d ON d.id = p.depot_id
+     ORDER BY d.nom, p.type, p.nom'
+)->fetchAll();
 
-function point_du_depot(int $point_id, int $depot_id): ?array {
-    $st = db()->prepare('SELECT * FROM points WHERE id = :id AND depot_id = :d');
-    $st->execute([':id' => $point_id, ':d' => $depot_id]);
+function point_existe(int $point_id): ?array {
+    $st = db()->prepare(
+        'SELECT p.*, d.nom AS depot_nom
+         FROM points p JOIN depots d ON d.id = p.depot_id
+         WHERE p.id = :id'
+    );
+    $st->execute([':id' => $point_id]);
     $p = $st->fetch();
     return $p === false ? null : $p;
+}
+
+function depot_existe(int $id): bool {
+    if ($id <= 0) {
+        return false;
+    }
+    $st = db()->prepare('SELECT COUNT(*) FROM depots WHERE id = :id');
+    $st->execute([':id' => $id]);
+    return (int)$st->fetchColumn() > 0;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -36,13 +50,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $libelle = trim($_POST['libelle'] ?? '');
         $depart_id = (int)($_POST['point_depart_id'] ?? 0);
         $arrivee_id = (int)($_POST['point_arrivee_id'] ?? 0);
-        $depart = point_du_depot($depart_id, $depot_id);
-        $arrivee = point_du_depot($arrivee_id, $depot_id);
+        $depart = point_existe($depart_id);
+        $arrivee = point_existe($arrivee_id);
 
-        if ($depot_id <= 0) {
-            $erreur = 'Choisissez un dépôt.';
+        if (!depot_existe($depot_id)) {
+            $erreur = 'Choisissez un dépôt de rattachement.';
         } elseif ($depart === null || $arrivee === null) {
-            $erreur = 'Les deux points doivent appartenir au dépôt choisi.';
+            $erreur = 'Les deux points doivent exister.';
         } elseif ($depart_id === $arrivee_id) {
             $erreur = 'Le départ et l\'arrivée doivent être différents.';
         } else {
@@ -82,7 +96,7 @@ if ($depot_id > 0) {
     $st = db()->prepare(
         'SELECT r.*, pd.nom AS depart_nom, pd.type AS depart_type,
                 pa.nom AS arrivee_nom, pa.type AS arrivee_type,
-                (SELECT COUNT(*) FROM trips t WHERE t.route_id = r.id) AS nb_trajets
+                (SELECT COUNT(*) FROM trips t WHERE t.route_id = r.id AND t.deleted_at IS NULL) AS nb_trajets
          FROM routes r
          JOIN points pd ON pd.id = r.point_depart_id
          JOIN points pa ON pa.id = r.point_arrivee_id
@@ -113,7 +127,7 @@ require __DIR__ . '/_header.php';
 <?php else: ?>
 
 <form method="get" class="form-card">
-  <h2>Dépôt</h2>
+  <h2>Dépôt de rattachement</h2>
   <label>Choisir le dépôt
     <select name="depot" onchange="this.form.submit()">
       <?php foreach ($depots as $d): ?>
@@ -123,10 +137,11 @@ require __DIR__ . '/_header.php';
       <?php endforeach; ?>
     </select>
   </label>
+  <p class="footnote" style="text-align:left;">Le dépôt de rattachement détermine les conducteurs qui voient le trajet et les destinataires du compte rendu. Les points peuvent appartenir à d'autres dépôts pour un trajet inter-dépôts.</p>
 </form>
 
 <?php if (count($points) < 2): ?>
-  <p class="notice">Ce dépôt a besoin d'au moins deux points. Ajoutez-les dans <a href="points.php?depot=<?= $depot_id ?>">Points</a>.</p>
+  <p class="notice">Il faut au moins deux points dans le réseau. Ajoutez-les dans <a href="points.php?depot=<?= $depot_id ?>">Points</a>.</p>
 <?php else: ?>
 
 <div class="form-card">
@@ -140,21 +155,33 @@ require __DIR__ . '/_header.php';
       <label>Point de départ
         <select name="point_depart_id" required>
           <option value="">Choisir</option>
-          <?php foreach ($points as $p): ?>
+          <?php $depot_courant = null; foreach ($points as $p): ?>
+            <?php if ($p['depot_nom'] !== $depot_courant): ?>
+              <?php if ($depot_courant !== null): ?></optgroup><?php endif; ?>
+              <optgroup label="<?= h($p['depot_nom']) ?>">
+              <?php $depot_courant = $p['depot_nom']; ?>
+            <?php endif; ?>
             <option value="<?= (int)$p['id'] ?>" <?= (int)($edit['point_depart_id'] ?? 0) === (int)$p['id'] ? 'selected' : '' ?>>
               <?= h($p['nom']) ?> (<?= h(libelle_type_point($p['type'])) ?>)<?= $p['actif'] ? '' : ' - inactif' ?>
             </option>
           <?php endforeach; ?>
+          <?php if ($depot_courant !== null): ?></optgroup><?php endif; ?>
         </select>
       </label>
       <label>Point d'arrivée
         <select name="point_arrivee_id" required>
           <option value="">Choisir</option>
-          <?php foreach ($points as $p): ?>
+          <?php $depot_courant = null; foreach ($points as $p): ?>
+            <?php if ($p['depot_nom'] !== $depot_courant): ?>
+              <?php if ($depot_courant !== null): ?></optgroup><?php endif; ?>
+              <optgroup label="<?= h($p['depot_nom']) ?>">
+              <?php $depot_courant = $p['depot_nom']; ?>
+            <?php endif; ?>
             <option value="<?= (int)$p['id'] ?>" <?= (int)($edit['point_arrivee_id'] ?? 0) === (int)$p['id'] ? 'selected' : '' ?>>
               <?= h($p['nom']) ?> (<?= h(libelle_type_point($p['type'])) ?>)<?= $p['actif'] ? '' : ' - inactif' ?>
             </option>
           <?php endforeach; ?>
+          <?php if ($depot_courant !== null): ?></optgroup><?php endif; ?>
         </select>
       </label>
       <label class="full">Libellé (facultatif, rempli automatiquement)

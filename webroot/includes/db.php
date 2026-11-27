@@ -12,6 +12,9 @@ foreach ([
 ] as $config_candidat) {
     if (is_file($config_candidat)) {
         require_once $config_candidat;
+        if (!defined('CONFIG_PATH')) {
+            define('CONFIG_PATH', $config_candidat);
+        }
         $config_trouvee = true;
         break;
     }
@@ -183,6 +186,17 @@ function adresse_ip(): string {
 // Contrôle d'accès
 // ============================================================
 
+// Page d'accueil selon le rôle, depuis la racine du site.
+function accueil_role(string $role): string {
+    if ($role === 'admin') {
+        return 'admin/index.php';
+    }
+    if ($role === 'responsable') {
+        return 'responsable/index.php';
+    }
+    return 'index.php';
+}
+
 function exiger_admin(): array {
     $u = current_user();
     if ($u === null) {
@@ -190,7 +204,20 @@ function exiger_admin(): array {
         exit;
     }
     if ($u['role'] !== 'admin') {
-        header('Location: ../index.php');
+        header('Location: ' . ($u['role'] === 'responsable' ? '../responsable/index.php' : '../index.php'));
+        exit;
+    }
+    return $u;
+}
+
+function exiger_responsable(): array {
+    $u = current_user();
+    if ($u === null) {
+        header('Location: ../login.php');
+        exit;
+    }
+    if ($u['role'] !== 'responsable') {
+        header('Location: ' . ($u['role'] === 'admin' ? '../admin/index.php' : '../index.php'));
         exit;
     }
     return $u;
@@ -201,6 +228,10 @@ function exiger_utilisateur_chrono(): array {
     $u = current_user();
     if ($u === null) {
         header('Location: login.php');
+        exit;
+    }
+    if ($u['role'] === 'responsable') {
+        header('Location: responsable/index.php');
         exit;
     }
     return $u;

@@ -18,3 +18,6 @@ define('MAIL_MODE', 'mail');
 define('MAIL_LOG', sys_get_temp_dir() . '/chrono-mail.log');
 define('MAIL_FROM', 'no-reply@exemple.fr');
 define('MAIL_FROM_NAME', 'Chrono Route');
+
+// Dossier des sauvegardes, affiché dans la page Technique.
+define('BACKUP_DIR', '/home/USER/backups/APP');

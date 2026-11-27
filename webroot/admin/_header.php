@@ -5,10 +5,14 @@ $nav = [
     'index.php' => 'Tableau de bord',
     'depots.php' => 'Dépôts',
     'conducteurs.php' => 'Conducteurs',
+    'responsables.php' => 'Responsables',
     'points.php' => 'Points',
     'trajets.php' => 'Trajets',
+    'trajets-effectues.php' => 'Trajets effectués',
     'destinataires.php' => 'Destinataires',
     'statistiques.php' => 'Statistiques',
+    'recap.php' => 'Récapitulatif',
+    'technique.php' => 'Technique',
 ];
 ?>
 <!DOCTYPE html>

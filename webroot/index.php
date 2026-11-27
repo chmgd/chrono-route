@@ -320,7 +320,6 @@ async function envoyerFile(manuel) {
   const btn = document.getElementById('btn-envoyer');
   if (btn) btn.disabled = true;
   let envoyes = 0;
-  let dernierStatut = '';
   let reste = [];
   let sessionExpiree = false;
   let derniereErreur = '';
@@ -340,7 +339,6 @@ async function envoyerFile(manuel) {
       const data = await reponse.json().catch(function () { return {}; });
       if (reponse.ok && data.ok) {
         envoyes++;
-        dernierStatut = data.mail_status || '';
       } else if (reponse.ok && data.erreur) {
         t.derniere_erreur = data.erreur;
         derniereErreur = data.erreur;
@@ -363,15 +361,7 @@ async function envoyerFile(manuel) {
     return;
   }
   if (envoyes > 0) {
-    if (dernierStatut === 'envoye') {
-      flash(envoyes + ' trajet' + (envoyes > 1 ? 's' : '') + ' enregistré' + (envoyes > 1 ? 's' : '') + ' et compte rendu envoyé.');
-    } else if (dernierStatut === 'sans_destinataire') {
-      flash(envoyes + ' trajet' + (envoyes > 1 ? 's' : '') + ' enregistré' + (envoyes > 1 ? 's' : '') + '. Aucun destinataire configuré pour ce dépôt.', 'err');
-    } else if (dernierStatut === 'echec') {
-      flash(envoyes + ' trajet' + (envoyes > 1 ? 's' : '') + ' enregistré' + (envoyes > 1 ? 's' : '') + ', mais l\'email n\'a pas pu être envoyé.', 'err');
-    } else {
-      flash(envoyes + ' trajet' + (envoyes > 1 ? 's' : '') + ' envoyé' + (envoyes > 1 ? 's' : '') + '.');
-    }
+    flash(envoyes + ' trajet' + (envoyes > 1 ? 's' : '') + ' enregistré' + (envoyes > 1 ? 's' : '') + '.');
   } else if (derniereErreur) {
     flash('Trajet non enregistré : ' + derniereErreur, 'err');
   } else if (reste.length > 0) {

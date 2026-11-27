@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   identifiant CHAR(5) NOT NULL UNIQUE,
   code_hash VARCHAR(255) NOT NULL,
   prenom VARCHAR(100) NOT NULL,
-  role ENUM('admin','conducteur') NOT NULL DEFAULT 'conducteur',
+  role ENUM('admin','conducteur','responsable') NOT NULL DEFAULT 'conducteur',
   depot_id INT DEFAULT NULL, -- ancienne affectation unique, remplacée par user_depots
   active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -116,12 +116,14 @@ CREATE TABLE IF NOT EXISTS trips (
   commentaire TEXT DEFAULT NULL,
   mail_status ENUM('envoye','echec','sans_destinataire') DEFAULT NULL,
   mail_sent_at DATETIME DEFAULT NULL,
+  deleted_at DATETIME DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (route_id) REFERENCES routes(id) ON DELETE CASCADE,
   KEY idx_user_date (user_id, started_at),
   KEY idx_route_date (route_id, started_at),
-  KEY idx_date (started_at)
+  KEY idx_date (started_at),
+  KEY idx_deleted (deleted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT INTO settings (cle, valeur) VALUES ('site_ouvert', '1')
